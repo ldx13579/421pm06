@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+
+{% block title %}添加演出 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>添加新演出</h1>
+    <p>填写演出信息</p>
+</div>
+
+<form method="POST" action="{{ url_for('admin.add_performance') }}">
+    <div class="form-group">
+        <label for="title">演出名称</label>
+        <input type="text" id="title" name="title" class="form-control" required placeholder="请输入演出名称">
+    </div>
+    
+    <div class="form-group">
+        <label for="description">演出描述</label>
+        <textarea id="description" name="description" class="form-control" rows="5" required placeholder="请输入演出描述"></textarea>
+    </div>
+    
+    <div class="form-group">
+        <label for="category">演出分类</label>
+        <select id="category" name="category" class="form-control" required>
+            <option value="">请选择分类</option>
+            <option value="音乐会">音乐会</option>
+            <option value="话剧">话剧</option>
+            <option value="歌剧">歌剧</option>
+            <option value="舞蹈">舞蹈</option>
+            <option value="戏曲">戏曲</option>
+            <option value="儿童剧">儿童剧</option>
+            <option value="其他">其他</option>
+        </select>
+    </div>
+    
+    <div class="form-group">
+        <label for="price">票价（元）</label>
+        <input type="number" id="price" name="price" class="form-control" step="0.01" min="0" required placeholder="请输入票价">
+    </div>
+    
+    <div class="form-group">
+        <label for="image">封面图片</label>
+        <input type="text" id="image" name="image" class="form-control" placeholder="图片URL（可选，默认为系统图标）">
+    </div>
+    
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-primary">添加演出</button>
+        <a href="{{ url_for('admin.manage_performances') }}" class="btn btn-secondary">取消</a>
+    </div>
+</form>
+{% endblock %}

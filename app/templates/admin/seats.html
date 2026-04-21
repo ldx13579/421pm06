@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+
+{% block title %}座位管理 - 管理后台{% endblock %}
+
+{% block extra_css %}
+<style>
+.seat-display {
+    cursor: default;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>座位管理</h1>
+    <p>{{ showtime.performance.title }} - {{ showtime.date_time.strftime('%Y年%m月%d日 %H:%M') }}</p>
+    <p>地点：{{ showtime.venue }}</p>
+    <div style="text-align: center; margin-top: 1rem;">
+        <a href="{{ url_for('admin.manage_showtimes', performance_id=showtime.performance.id) }}" class="btn btn-secondary">返回场次列表</a>
+    </div>
+</div>
+
+<div class="seat-map">
+    <div class="stage">舞台</div>
+    
+    <div class="seat-rows">
+        {% for row_letter, seats in rows.items() %}
+        <div class="seat-row">
+            <div class="row-label">{{ row_letter }}</div>
+            {% for seat in seats %}
+            <div class="seat seat-display {% if seat.is_available %}available{% else %}unavailable{% endif %}" title="座位：{{ seat.seat_number }}">
+                <span>{{ seat.seat_number[1:] }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    
+    <div class="seat-legend">
+        <div class="legend-item">
+            <div class="legend-seat" style="background: #28a745;"></div>
+            <span>可选</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-seat" style="background: #dc3545;"></div>
+            <span>已售</span>
+        </div>
+    </div>
+    
+    <div class="booking-summary" style="max-width: 400px; margin: 2rem auto;">
+        <h3>座位统计</h3>
+        <div class="summary-item">
+            <span>总座位数</span>
+            <span>{{ showtime.total_seats }}</span>
+        </div>
+        <div class="summary-item">
+            <span>已售出</span>
+            <span>{{ showtime.total_seats - showtime.available_seats }}</span>
+        </div>
+        <div class="summary-item">
+            <span>可用座位</span>
+            <span>{{ showtime.available_seats }}</span>
+        </div>
+    </div>
+</div>
+{% endblock %}

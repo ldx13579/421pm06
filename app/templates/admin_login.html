@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}管理员登录 - 演出售票预定系统{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="form-container">
+        <div class="page-header">
+            <h1>管理员登录</h1>
+            <p>登录管理后台</p>
+        </div>
+        
+        <form method="POST" action="{{ url_for('auth.admin_login') }}">
+            <div class="form-group">
+                <label for="username">管理员用户名</label>
+                <input type="text" id="username" name="username" class="form-control" required placeholder="请输入管理员用户名">
+            </div>
+            
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input type="password" id="password" name="password" class="form-control" required placeholder="请输入密码">
+            </div>
+            
+            <button type="submit" class="btn btn-primary btn-block">登录</button>
+        </form>
+        
+        <div class="form-footer">
+            <p><a href="{{ url_for('main.index') }}">返回首页</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

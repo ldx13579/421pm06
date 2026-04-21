@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}确认预订 - 演出售票预定系统{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="form-container" style="max-width: 600px;">
+        <div class="page-header">
+            <h1>确认预订</h1>
+            <p>请确认以下订单信息</p>
+        </div>
+        
+        <div class="booking-summary">
+            <h3>演出信息</h3>
+            <div class="summary-item">
+                <span>演出名称</span>
+                <span>{{ showtime.performance.title }}</span>
+            </div>
+            <div class="summary-item">
+                <span>演出时间</span>
+                <span>{{ showtime.date_time.strftime('%Y年%m月%d日 %H:%M') }}</span>
+            </div>
+            <div class="summary-item">
+                <span>演出地点</span>
+                <span>{{ showtime.venue }}</span>
+            </div>
+        </div>
+        
+        <div class="booking-summary">
+            <h3>座位信息</h3>
+            <div class="summary-item">
+                <span>已选座位</span>
+                <span>{{ seats|join(', ') }}</span>
+            </div>
+            <div class="summary-item">
+                <span>座位数量</span>
+                <span>{{ seats|length }} 个</span>
+            </div>
+            <div class="summary-item">
+                <span>单价</span>
+                <span>¥{{ showtime.performance.price }}</span>
+            </div>
+            <div class="summary-item">
+                <span><strong>应付总额</strong></span>
+                <span style="color: #667eea; font-size: 1.5rem;"><strong>¥{{ total_price }}</strong></span>
+            </div>
+        </div>
+        
+        <form id="confirmForm" method="POST" action="{{ url_for('main.confirm_booking') }}">
+            <div class="action-buttons">
+                <button type="submit" class="btn btn-primary btn-block">确认购票</button>
+                <a href="{{ url_for('main.select_seats', showtime_id=showtime.id) }}" class="btn btn-secondary btn-block">返回修改</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
