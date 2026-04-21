@@ -1,8 +1,11 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, g
-from datetime import datetime, date, time
+from datetime import datetime, date, time, timedelta
 from functools import wraps
+from werkzeug.exceptions import HTTPException
 import random
 import string
+import time as time_module
+import threading
 
 from config import Config
 from models import db, User, Event, Show, Seat, Order, OrderItem
@@ -10,6 +13,48 @@ from models import db, User, Event, Show, Seat, Order, OrderItem
 app = Flask(__name__)
 app.config.from_object(Config)
 db.init_app(app)
+
+login_attempts = {}
+login_attempts_lock = threading.Lock()
+
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 300
+
+def get_client_ip():
+    if request.headers.getlist("X-Forwarded-For"):
+        return request.headers.getlist("X-Forwarded-For")[0].split(',')[0].strip()
+    return request.remote_addr
+
+def check_login_attempts():
+    ip = get_client_ip()
+    with login_attempts_lock:
+        now = datetime.now()
+        if ip in login_attempts:
+            attempt = login_attempts[ip]
+            if attempt['count'] >= MAX_LOGIN_ATTEMPTS:
+                if now - attempt['last_time'] < timedelta(seconds=LOGIN_LOCKOUT_SECONDS):
+                    remaining = LOGIN_LOCKOUT_SECONDS - int((now - attempt['last_time']).total_seconds())
+                    return False, f"登录尝试次数过多，请等待 {remaining} 秒后再试"
+                else:
+                    del login_attempts[ip]
+    return True, None
+
+def record_login_attempt(success=False):
+    ip = get_client_ip()
+    with login_attempts_lock:
+        if success:
+            if ip in login_attempts:
+                del login_attempts[ip]
+        else:
+            now = datetime.now()
+            if ip in login_attempts:
+                login_attempts[ip]['count'] += 1
+                login_attempts[ip]['last_time'] = now
+            else:
+                login_attempts[ip] = {
+                    'count': 1,
+                    'last_time': now
+                }
 
 def login_required(f):
     @wraps(f)
@@ -260,6 +305,11 @@ def login():
         return redirect(url_for('index'))
     
     if request.method == 'POST':
+        allowed, message = check_login_attempts()
+        if not allowed:
+            flash(message, 'error')
+            return redirect(url_for('login'))
+        
         username = request.form.get('username', '').strip()
         password = request.form.get('password', '')
         
@@ -267,15 +317,20 @@ def login():
             flash('请填写用户名和密码', 'error')
             return redirect(url_for('login'))
         
+        time_module.sleep(0.1)
+        
         user = User.query.filter_by(username=username).first()
         
         if user and user.check_password(password):
+            record_login_attempt(success=True)
             session['user_id'] = user.id
             session['username'] = user.username
             session['is_admin'] = False
             flash('登录成功', 'success')
             return redirect(url_for('index'))
         else:
+            record_login_attempt(success=False)
+            time_module.sleep(0.5)
             flash('用户名或密码错误', 'error')
             return redirect(url_for('login'))
     
@@ -287,13 +342,23 @@ def admin_login():
         return redirect(url_for('admin_dashboard'))
     
     if request.method == 'POST':
+        allowed, message = check_login_attempts()
+        if not allowed:
+            flash(message, 'error')
+            return redirect(url_for('admin_login'))
+        
         password = request.form.get('password', '')
         
+        time_module.sleep(0.1)
+        
         if password == app.config['ADMIN_PASSWORD']:
+            record_login_attempt(success=True)
             session['is_admin'] = True
             flash('管理员登录成功', 'success')
             return redirect(url_for('admin_dashboard'))
         else:
+            record_login_attempt(success=False)
+            time_module.sleep(1.0)
             flash('管理员密码错误', 'error')
             return redirect(url_for('admin_login'))
     
@@ -356,46 +421,62 @@ def book_tickets():
         flash('请选择座位', 'error')
         return redirect(url_for('show_detail', show_id=show_id))
     
-    show = Show.query.get_or_404(show_id)
+    seat_ids = [int(s) for s in selected_seats]
+    seat_count = len(seat_ids)
     
-    seat_objects = []
-    for seat_id in selected_seats:
-        seat = Seat.query.get(int(seat_id))
-        if seat and seat.is_available and seat.show_id == show_id:
-            seat_objects.append(seat)
-        else:
-            flash(f'座位 {seat.seat_label if seat else seat_id} 不可用', 'error')
-            return redirect(url_for('show_detail', show_id=show_id))
-    
-    total_price = sum(seat.price for seat in seat_objects)
-    
-    order = Order(
-        order_number=generate_order_number(),
-        user_id=session['user_id'],
-        show_id=show_id,
-        total_price=total_price,
-        status='confirmed'
-    )
-    
-    db.session.add(order)
-    db.session.commit()
-    
-    for seat in seat_objects:
-        seat.is_available = False
+    try:
+        show = Show.query.get_or_404(show_id)
         
-        order_item = OrderItem(
-            order_id=order.id,
-            seat_id=seat.id,
-            price=seat.price
+        if show.available_seats < seat_count:
+            flash('座位不足，请重新选择', 'error')
+            return redirect(url_for('show_detail', show_id=show_id))
+        
+        seat_objects = db.session.query(Seat).filter(
+            Seat.id.in_(seat_ids),
+            Seat.show_id == show_id,
+            Seat.is_available == True
+        ).with_for_update().all()
+        
+        if len(seat_objects) != seat_count:
+            db.session.rollback()
+            flash('部分座位已被他人购买，请重新选择', 'error')
+            return redirect(url_for('show_detail', show_id=show_id))
+        
+        total_price = sum(seat.price for seat in seat_objects)
+        
+        order = Order(
+            order_number=generate_order_number(),
+            user_id=session['user_id'],
+            show_id=show_id,
+            total_price=total_price,
+            status='confirmed'
         )
-        db.session.add(order_item)
-    
-    show.available_seats = show.available_seats - len(seat_objects)
-    
-    db.session.commit()
-    
-    flash(f'购票成功！订单号：{order.order_number}', 'success')
-    return redirect(url_for('order_detail', order_id=order.id))
+        
+        db.session.add(order)
+        db.session.flush()
+        
+        for seat in seat_objects:
+            seat.is_available = False
+            
+            order_item = OrderItem(
+                order_id=order.id,
+                seat_id=seat.id,
+                price=seat.price
+            )
+            db.session.add(order_item)
+        
+        show.available_seats = show.available_seats - seat_count
+        
+        db.session.commit()
+        
+        flash(f'购票成功！订单号：{order.order_number}', 'success')
+        return redirect(url_for('order_detail', order_id=order.id))
+        
+    except Exception as e:
+        db.session.rollback()
+        app.logger.error(f"购票失败: {str(e)}")
+        flash('购票失败，请稍后重试', 'error')
+        return redirect(url_for('show_detail', show_id=show_id))
 
 @app.route('/orders')
 @login_required
@@ -615,6 +696,54 @@ def admin_orders():
 def admin_users():
     users = User.query.order_by(User.created_at.desc()).all()
     return render_template('admin/users.html', users=users)
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    db.session.rollback()
+    
+    if isinstance(e, HTTPException):
+        return e
+    
+    app.logger.error(f"未捕获的异常: {str(e)}", exc_info=True)
+    
+    if request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html:
+        response = jsonify({
+            'error': '服务器内部错误',
+            'message': '操作失败，请稍后重试'
+        })
+        response.status_code = 500
+        return response
+    
+    flash('操作失败，请稍后重试', 'error')
+    
+    referrer = request.referrer
+    if referrer:
+        return redirect(referrer)
+    return redirect(url_for('index'))
+
+@app.errorhandler(404)
+def page_not_found(e):
+    if request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html:
+        response = jsonify({
+            'error': '页面不存在',
+            'message': '您访问的页面不存在'
+        })
+        response.status_code = 404
+        return response
+    return render_template('404.html'), 404
+
+@app.errorhandler(500)
+def internal_server_error(e):
+    db.session.rollback()
+    app.logger.error(f"500错误: {str(e)}", exc_info=True)
+    flash('服务器内部错误，请稍后重试', 'error')
+    return redirect(url_for('index'))
+
+@app.teardown_request
+def teardown_request(exception=None):
+    if exception:
+        db.session.rollback()
+        app.logger.error(f"请求处理过程中发生异常: {str(exception)}")
 
 if __name__ == '__main__':
     with app.app_context():
