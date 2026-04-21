@@ -1,0 +1,70 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}订单管理 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="fas fa-receipt me-2"></i>订单管理</h1>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if orders %}
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>用户</th>
+                    <th>演出</th>
+                    <th>日期时间</th>
+                    <th>座位</th>
+                    <th>金额</th>
+                    <th>状态</th>
+                    <th>下单时间</th>
+                    <th width="100px">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td class="fw-bold">{{ order.order_number }}</td>
+                    <td>{{ order.user.username if order.user else '未知' }}</td>
+                    <td>
+                        {{ order.show.event.title if order.show and order.show.event else '未知' }}
+                    </td>
+                    <td>
+                        {% if order.show %}
+                        {{ order.show.date.strftime('%Y-%m-%d') }} {{ order.show.time.strftime('%H:%M') }}
+                        {% else %}
+                        未知
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for item in order.order_items %}
+                        <span class="badge bg-secondary me-1">{{ item.seat.row }}{{ item.seat.number }}</span>
+                        {% endfor %}
+                    </td>
+                    <td class="text-primary fw-bold">¥{{ order.total_price }}</td>
+                    <td>
+                        <span class="badge bg-success">已确认</span>
+                    </td>
+                    <td>{{ order.created_at }}</td>
+                    <td class="action-btns">
+                        <a href="{{ url_for('order_detail', order_id=order.id) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-receipt"></i>
+            <h5>暂无订单</h5>
+            <p class="text-muted mb-0">还没有任何订单记录</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

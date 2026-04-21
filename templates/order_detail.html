@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+
+{% block title %}订单详情 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('orders') }}">我的订单</a></li>
+            <li class="breadcrumb-item active" aria-current="page">订单详情</li>
+        </ol>
+    </nav>
+
+    <div class="card mb-4">
+        <div class="card-header bg-primary text-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-ticket-alt me-2"></i>订单详情
+                </h5>
+                <span class="badge bg-light text-primary">已确认</span>
+            </div>
+        </div>
+        <div class="card-body">
+            <!-- 订单信息 -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-muted" style="width: 120px;">订单号</td>
+                            <td class="fw-bold">{{ order.order_number }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">下单时间</td>
+                            <td>{{ order.created_at }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">下单用户</td>
+                            <td>{{ order.username }}</td>
+                        </tr>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-muted" style="width: 120px;">演出名称</td>
+                            <td class="fw-bold">{{ order.event_title }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">演出日期</td>
+                            <td>{{ order.date }} {{ order.time }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">演出场地</td>
+                            <td>{{ order.venue }}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <hr>
+
+            <!-- 座位信息 -->
+            <div class="mb-4">
+                <h6 class="mb-3"><i class="fas fa-chair me-2 text-primary"></i>座位信息</h6>
+                <div class="row">
+                    {% for item in order.order_items %}
+                    <div class="col-md-3 mb-3">
+                        <div class="card bg-light">
+                            <div class="card-body text-center py-3">
+                                <h5 class="mb-1">{{ item.seat.row }}{{ item.seat.number }}</h5>
+                                <p class="text-muted mb-0">¥{{ item.price }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <hr>
+
+            <!-- 订单金额 -->
+            <div class="text-end">
+                <p class="text-muted mb-1">订单总金额</p>
+                <h2 class="text-primary mb-0">¥{{ order.total_price }}</h2>
+            </div>
+        </div>
+        <div class="card-footer bg-light">
+            <div class="d-flex justify-content-between">
+                <a href="{{ url_for('orders') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>返回订单列表
+                </a>
+                <a href="{{ url_for('events') }}" class="btn btn-primary">
+                    <i class="fas fa-ticket-alt me-2"></i>继续购票
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}{% if event %}编辑演出{% else %}添加演出{% endif %} - 管理后台{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_dashboard') }}">仪表盘</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_events') }}">演出管理</a></li>
+        <li class="breadcrumb-item active" aria-current="page">
+            {% if event %}编辑演出{% else %}添加演出{% endif %}
+        </li>
+    </ol>
+</nav>
+
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            {% if event %}
+            <i class="fas fa-edit me-2"></i>编辑演出
+            {% else %}
+            <i class="fas fa-plus me-2"></i>添加演出
+            {% endif %}
+        </h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{% if event %}{{ url_for('admin_edit_event', event_id=event.id) }}{% else %}{{ url_for('admin_add_event') }}{% endif %}">
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="mb-3">
+                        <label for="title" class="form-label">
+                            演出名称 <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="title" name="title" 
+                               value="{{ event.title if event else '' }}" required
+                               placeholder="请输入演出名称">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="description" class="form-label">
+                            演出介绍 <span class="text-danger">*</span>
+                        </label>
+                        <textarea class="form-control" id="description" name="description" 
+                                  rows="5" required
+                                  placeholder="请输入演出介绍">{{ event.description if event else '' }}</textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="image_url" class="form-label">
+                            海报图片URL
+                        </label>
+                        <input type="url" class="form-control" id="image_url" name="image_url" 
+                               value="{{ event.image_url if event else '' }}"
+                               placeholder="请输入海报图片URL（可选）">
+                        {% if event and event.image_url %}
+                        <div class="mt-2">
+                            <img src="{{ event.image_url }}" class="img-thumbnail" style="max-height: 150px;">
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="mb-3">
+                        <label for="category" class="form-label">
+                            分类 <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="category" name="category" required>
+                            <option value="">请选择分类</option>
+                            <option value="音乐会" {% if event and event.category == '音乐会' %}selected{% endif %}>音乐会</option>
+                            <option value="话剧" {% if event and event.category == '话剧' %}selected{% endif %}>话剧</option>
+                            <option value="舞蹈" {% if event and event.category == '舞蹈' %}selected{% endif %}>舞蹈</option>
+                            <option value="儿童剧" {% if event and event.category == '儿童剧' %}selected{% endif %}>儿童剧</option>
+                            <option value="戏曲" {% if event and event.category == '戏曲' %}selected{% endif %}>戏曲</option>
+                            <option value="其他" {% if event and event.category == '其他' %}selected{% endif %}>其他</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="price" class="form-label">
+                            基础票价 <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text">¥</span>
+                            <input type="number" class="form-control" id="price" name="price" 
+                                   value="{{ event.price if event else '' }}" step="0.01" min="0" required
+                                   placeholder="请输入基础票价">
+                        </div>
+                        <small class="text-muted">VIP座位价格为1.5倍，普通座位为原价，后排座位为0.8倍</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="duration" class="form-label">
+                            演出时长
+                        </label>
+                        <input type="text" class="form-control" id="duration" name="duration" 
+                               value="{{ event.duration if event else '' }}"
+                               placeholder="例如：120分钟">
+                    </div>
+                </div>
+            </div>
+            
+            <div class="d-flex justify-content-end">
+                <a href="{{ url_for('admin_events') }}" class="btn btn-outline-secondary me-2">
+                    <i class="fas fa-times me-2"></i>取消
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-2"></i>保存
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

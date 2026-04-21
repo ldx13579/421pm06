@@ -1,0 +1,110 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}{% if show %}编辑场次{% else %}添加场次{% endif %} - 管理后台{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_dashboard') }}">仪表盘</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_shows') }}">场次管理</a></li>
+        <li class="breadcrumb-item active" aria-current="page">
+            {% if show %}编辑场次{% else %}添加场次{% endif %}
+        </li>
+    </ol>
+</nav>
+
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            {% if show %}
+            <i class="fas fa-edit me-2"></i>编辑场次
+            {% else %}
+            <i class="fas fa-plus me-2"></i>添加场次
+            {% endif %}
+        </h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{% if show %}{{ url_for('admin_edit_show', show_id=show.id) }}{% else %}{{ url_for('admin_add_show') }}{% endif %}">
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="event_id" class="form-label">
+                            选择演出 <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="event_id" name="event_id" required {% if show %}disabled{% endif %}>
+                            <option value="">请选择演出</option>
+                            {% for event in events %}
+                            <option value="{{ event.id }}" {% if show and show.event_id == event.id %}selected{% endif %}>
+                                {{ event.title }} (¥{{ event.price }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% if show %}
+                        <input type="hidden" name="event_id" value="{{ show.event_id }}">
+                        {% endif %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="date" class="form-label">
+                            演出日期 <span class="text-danger">*</span>
+                        </label>
+                        <input type="date" class="form-control" id="date" name="date" 
+                               value="{{ show.date.strftime('%Y-%m-%d') if show else '' }}" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="time" class="form-label">
+                            演出时间 <span class="text-danger">*</span>
+                        </label>
+                        <input type="time" class="form-control" id="time" name="time" 
+                               value="{{ show.time.strftime('%H:%M') if show else '' }}" required>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="venue" class="form-label">
+                            演出场地 <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="venue" name="venue" 
+                               value="{{ show.venue if show else '' }}" required
+                               placeholder="例如：国家大剧院音乐厅">
+                    </div>
+                    
+                    {% if not show %}
+                    <div class="mb-3">
+                        <label for="total_seats" class="form-label">
+                            座位数量
+                        </label>
+                        <input type="number" class="form-control" id="total_seats" name="total_seats" 
+                               value="100" min="10" max="500"
+                               placeholder="默认100个座位">
+                        <small class="text-muted">座位将自动按10行×10列排列，VIP前排(3行)1.5倍价格，后排(3行)0.8倍价格</small>
+                    </div>
+                    {% else %}
+                    <div class="mb-3">
+                        <label class="form-label">座位信息</label>
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <p class="mb-1"><strong>总座位：</strong>{{ show.total_seats }}</p>
+                                <p class="mb-1"><strong>剩余座位：</strong>{{ show.available_seats }}</p>
+                                <p class="mb-0"><strong>已售出：</strong>{{ show.total_seats - show.available_seats }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <div class="d-flex justify-content-end">
+                <a href="{{ url_for('admin_shows') }}" class="btn btn-outline-secondary me-2">
+                    <i class="fas fa-times me-2"></i>取消
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-2"></i>保存
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

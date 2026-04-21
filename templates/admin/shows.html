@@ -1,0 +1,78 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}场次管理 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-calendar-alt me-2"></i>场次管理</h1>
+    <a href="{{ url_for('admin_add_show') }}" class="btn btn-primary">
+        <i class="fas fa-plus me-2"></i>添加场次
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if shows %}
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>演出名称</th>
+                    <th>日期</th>
+                    <th>时间</th>
+                    <th>场地</th>
+                    <th>总座位</th>
+                    <th>剩余座位</th>
+                    <th>状态</th>
+                    <th width="150px">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for show in shows %}
+                <tr>
+                    <td class="fw-bold">
+                        {{ show.event.title if show.event else '未知' }}
+                    </td>
+                    <td>{{ show.date.strftime('%Y-%m-%d') }}</td>
+                    <td>{{ show.time.strftime('%H:%M') }}</td>
+                    <td>{{ show.venue }}</td>
+                    <td>{{ show.total_seats }}</td>
+                    <td>
+                        <span class="{% if show.available_seats == 0 %}text-danger{% elif show.available_seats < 20 %}text-warning{% else %}text-success{% endif %} fw-bold">
+                            {{ show.available_seats }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if show.available_seats > 0 %}
+                        <span class="badge bg-success">售票中</span>
+                        {% else %}
+                        <span class="badge bg-danger">已售罄</span>
+                        {% endif %}
+                    </td>
+                    <td class="action-btns">
+                        <a href="{{ url_for('admin_edit_show', show_id=show.id) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="fas fa-edit"></i>
+                        </a>
+                        <form action="{{ url_for('admin_delete_show', show_id=show.id) }}" method="POST" style="display: inline;"
+                              onsubmit="return confirm('确定要删除这个场次吗？删除后所有相关的座位也将被删除。')">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-calendar-alt"></i>
+            <h5>暂无场次</h5>
+            <p class="text-muted mb-0">点击上方按钮添加场次</p>
+            <a href="{{ url_for('admin_add_show') }}" class="btn btn-primary mt-3">
+                <i class="fas fa-plus me-2"></i>添加场次
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
