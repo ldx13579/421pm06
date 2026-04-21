@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ event.title }} - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('events') }}">演出列表</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ event.title }}</li>
+        </ol>
+    </nav>
+
+    <div class="row">
+        <!-- 演出信息 -->
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                {% if event.image_url %}
+                <img src="{{ event.image_url }}" class="card-img-top" alt="{{ event.title }}" style="height: 350px; object-fit: cover;">
+                {% else %}
+                <div class="card-img-top bg-gradient text-white d-flex align-items-center justify-content-center" style="height: 350px;">
+                    <i class="fas fa-image" style="font-size: 5rem; opacity: 0.5;"></i>
+                </div>
+                {% endif %}
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <span class="category-badge">{{ event.category }}</span>
+                        <span class="price-tag">¥{{ event.price }} 起</span>
+                    </div>
+                    <h1 class="card-title mb-3">{{ event.title }}</h1>
+                    
+                    <div class="row mb-4">
+                        {% if event.duration %}
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <i class="fas fa-clock text-primary" style="font-size: 1.5rem;"></i>
+                                <p class="mt-2 mb-0 text-muted small">时长</p>
+                                <p class="fw-bold">{{ event.duration }}</p>
+                            </div>
+                        </div>
+                        {% endif %}
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <i class="fas fa-calendar-check text-primary" style="font-size: 1.5rem;"></i>
+                                <p class="mt-2 mb-0 text-muted small">场次</p>
+                                <p class="fw-bold">{{ shows|length }} 场</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <i class="fas fa-tags text-primary" style="font-size: 1.5rem;"></i>
+                                <p class="mt-2 mb-0 text-muted small">分类</p>
+                                <p class="fw-bold">{{ event.category }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h5 class="mb-2"><i class="fas fa-info-circle me-2"></i>演出介绍</h5>
+                    <p class="card-text text-muted">{{ event.description }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 侧边栏 -->
+        <div class="col-lg-4">
+            <div class="card sticky-top" style="top: 2rem;">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i>选择场次</h5>
+                </div>
+                <div class="card-body p-0">
+                    {% if shows %}
+                    {% for show in shows %}
+                    <div class="border-bottom p-3 {% if show.available_seats == 0 %}bg-light{% endif %}">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-1">
+                                    <i class="fas fa-calendar-day me-1 text-primary"></i>
+                                    {{ show.date.strftime('%Y-%m-%d') }}
+                                </h6>
+                                <p class="text-muted small mb-1">
+                                    <i class="fas fa-clock me-1"></i>{{ show.time.strftime('%H:%M') }}
+                                </p>
+                                <p class="text-muted small mb-0">
+                                    <i class="fas fa-map-marker-alt me-1"></i>{{ show.venue }}
+                                </p>
+                            </div>
+                            <div class="text-end">
+                                {% if show.available_seats > 0 %}
+                                <span class="badge bg-success mb-2">
+                                    余票 {{ show.available_seats }} 张
+                                </span>
+                                <br>
+                                <a href="{{ url_for('show_detail', show_id=show.id) }}" class="btn btn-primary btn-sm">
+                                    选座购票
+                                </a>
+                                {% else %}
+                                <span class="badge bg-danger">
+                                    已售罄
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="p-4 text-center text-muted">
+                        <i class="fas fa-calendar-times" style="font-size: 2rem;"></i>
+                        <p class="mt-2 mb-0">暂无可选场次</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
