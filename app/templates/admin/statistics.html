@@ -1,0 +1,63 @@
+{% extends "admin/base.html" %}
+
+{% block title %}数据统计 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>数据统计</h1>
+    <p>查看系统运营数据</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>{{ total_performances }}</h3>
+        <p>演出总数</p>
+    </div>
+    <div class="stat-card">
+        <h3>{{ total_orders }}</h3>
+        <p>订单总数</p>
+    </div>
+    <div class="stat-card">
+        <h3>{{ total_users }}</h3>
+        <p>注册用户</p>
+    </div>
+    <div class="stat-card">
+        <h3>¥{{ total_revenue }}</h3>
+        <p>总营收</p>
+    </div>
+</div>
+
+<div class="recent-orders">
+    <h3>各演出销售统计</h3>
+    {% if performance_stats %}
+    <div style="overflow-x: auto;">
+        <table class="orders-table">
+            <thead>
+                <tr>
+                    <th>演出名称</th>
+                    <th>分类</th>
+                    <th>票价</th>
+                    <th>订单数量</th>
+                    <th>营收</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for stat in performance_stats %}
+                <tr>
+                    <td><strong>{{ stat.performance.title }}</strong></td>
+                    <td><span class="performance-category">{{ stat.performance.category }}</span></td>
+                    <td>¥{{ stat.performance.price }}</td>
+                    <td>{{ stat.orders_count }} 单</td>
+                    <td style="font-weight: bold; color: #667eea;">¥{{ stat.revenue }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>暂无演出销售数据</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
