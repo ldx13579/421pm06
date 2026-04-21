@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+
+{% block title %}选座购票 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('events') }}">演出列表</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('event_detail', event_id=event.id) }}">{{ event.title }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">选座购票</li>
+        </ol>
+    </nav>
+
+    <!-- 演出信息 -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h4 class="mb-2">{{ event.title }}</h4>
+                    <p class="text-muted mb-0">
+                        <i class="fas fa-calendar-day me-2"></i>{{ show.date.strftime('%Y-%m-%d') }}
+                        <i class="fas fa-clock mx-2"></i>{{ show.time.strftime('%H:%M') }}
+                        <i class="fas fa-map-marker-alt mx-2"></i>{{ show.venue }}
+                    </p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <span class="text-muted">剩余座位：</span>
+                    <span class="badge bg-success">{{ show.available_seats }} / {{ show.total_seats }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if show.available_seats > 0 %}
+    <form action="{{ url_for('book_tickets') }}" method="POST">
+        <input type="hidden" name="show_id" value="{{ show.id }}">
+        
+        <!-- 座位选择区 -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-chair me-2"></i>选择座位</h5>
+            </div>
+            <div class="card-body p-4">
+                <!-- 舞台 -->
+                <div class="stage">
+                    <i class="fas fa-star me-2"></i>舞台
+                </div>
+                
+                <!-- 座位 -->
+                <div class="text-center">
+                    {% for row in sorted_rows %}
+                    <div class="seat-row">
+                        <span class="row-label">{{ row }}</span>
+                        <div class="d-flex justify-content-center">
+                            {% for seat in seats_by_row[row] %}
+                            <div class="seat 
+                                {% if not seat.is_available %}unavailable
+                                {% elif seat.row in ['A', 'B', 'C'] %}vip
+                                {% else %}available
+                                {% endif %}"
+                                data-seat-id="{{ seat.id }}"
+                                data-seat-label="{{ seat.seat_label }}"
+                                data-seat-price="{{ seat.price }}"
+                                {% if not seat.is_available %}title="已售出"{% endif %}>
+                                {{ seat.number }}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <span class="row-label" style="margin-left: 10px;">{{ row }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                <!-- 座位图例 -->
+                <div class="seat-legend">
+                    <div class="legend-item">
+                        <div class="legend-box" style="background-color: #8b5cf6;"></div>
+                        <span class="small">VIP座</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-box" style="background-color: #10b981;"></div>
+                        <span class="small">可选</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-box" style="background-color: #f59e0b;"></div>
+                        <span class="small">已选</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-box" style="background-color: #94a3b8;"></div>
+                        <span class="small">已售</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 已选座位和总价 -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h6 class="mb-2"><i class="fas fa-check-circle text-primary me-2"></i>已选座位</h6>
+                        <div id="selectedSeatsDisplay" class="selected-seats-info">
+                            <p class="text-muted mb-0">请点击上方座位进行选择</p>
+                        </div>
+                        <div id="selectedSeatsInputs"></div>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <p class="text-muted mb-1">总价</p>
+                        <h3 class="text-primary mb-3" id="totalPrice">¥0.00</h3>
+                        <button type="submit" class="btn btn-primary btn-lg" id="bookBtn" disabled>
+                            <i class="fas fa-ticket-alt me-2"></i>确认购票
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+    {% else %}
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <i class="fas fa-calendar-times text-danger" style="font-size: 4rem;"></i>
+            <h3 class="mt-4 mb-2">本场次已售罄</h3>
+            <p class="text-muted mb-4">请选择其他场次</p>
+            <a href="{{ url_for('event_detail', event_id=event.id) }}" class="btn btn-primary">
+                <i class="fas fa-arrow-left me-2"></i>返回演出详情
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selectedSeats = new Map();
+    const seatElements = document.querySelectorAll('.seat.available, .seat.vip:not(.unavailable)');
+    const selectedSeatsDisplay = document.getElementById('selectedSeatsDisplay');
+    const selectedSeatsInputs = document.getElementById('selectedSeatsInputs');
+    const totalPriceEl = document.getElementById('totalPrice');
+    const bookBtn = document.getElementById('bookBtn');
+
+    function updateDisplay() {
+        if (selectedSeats.size === 0) {
+            selectedSeatsDisplay.innerHTML = '<p class="text-muted mb-0">请点击上方座位进行选择</p>';
+            totalPriceEl.textContent = '¥0.00';
+            bookBtn.disabled = true;
+            selectedSeatsInputs.innerHTML = '';
+        } else {
+            const seatsList = Array.from(selectedSeats.values()).map(s => 
+                `<span class="badge bg-warning me-2 mb-1">${s.label} (¥${s.price})</span>`
+            ).join('');
+            selectedSeatsDisplay.innerHTML = `<div class="mb-0">${seatsList}</div>`;
+            
+            const total = Array.from(selectedSeats.values()).reduce((sum, s) => sum + s.price, 0);
+            totalPriceEl.textContent = `¥${total.toFixed(2)}`;
+            
+            bookBtn.disabled = false;
+            
+            const inputs = Array.from(selectedSeats.keys()).map(id => 
+                `<input type="hidden" name="seats" value="${id}">`
+            ).join('');
+            selectedSeatsInputs.innerHTML = inputs;
+        }
+    }
+
+    seatElements.forEach(seat => {
+        seat.addEventListener('click', function() {
+            const seatId = this.dataset.seatId;
+            const seatLabel = this.dataset.seatLabel;
+            const seatPrice = parseFloat(this.dataset.seatPrice);
+            
+            if (this.classList.contains('selected')) {
+                this.classList.remove('selected');
+                selectedSeats.delete(seatId);
+            } else {
+                this.classList.add('selected');
+                selectedSeats.set(seatId, {
+                    id: seatId,
+                    label: seatLabel,
+                    price: seatPrice
+                });
+            }
+            
+            updateDisplay();
+        });
+    });
+});
+</script>
+{% endblock %}
