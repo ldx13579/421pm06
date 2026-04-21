@@ -1,5 +1,6 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, g
 from datetime import datetime, date, time
+from functools import wraps
 import random
 import string
 
@@ -9,6 +10,29 @@ from models import db, User, Event, Show, Seat, Order, OrderItem
 app = Flask(__name__)
 app.config.from_object(Config)
 db.init_app(app)
+
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            flash('请先登录', 'error')
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not session.get('is_admin', False):
+            flash('请先以管理员身份登录', 'error')
+            return redirect(url_for('admin_login'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+@app.before_request
+def before_request():
+    g.is_admin = session.get('is_admin', False)
+    g.user_id = session.get('user_id', None)
 
 def generate_order_number():
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
@@ -282,11 +306,8 @@ def logout():
     return redirect(url_for('index'))
 
 @app.route('/profile', methods=['GET', 'POST'])
+@login_required
 def profile():
-    if 'user_id' not in session:
-        flash('请先登录', 'error')
-        return redirect(url_for('login'))
-    
     user = User.query.get_or_404(session['user_id'])
     
     if request.method == 'POST':
@@ -326,11 +347,8 @@ def profile():
     return render_template('profile.html', user=user)
 
 @app.route('/book', methods=['POST'])
+@login_required
 def book_tickets():
-    if 'user_id' not in session:
-        flash('请先登录', 'error')
-        return redirect(url_for('login'))
-    
     show_id = request.form.get('show_id', type=int)
     selected_seats = request.form.getlist('seats')
     
@@ -380,20 +398,14 @@ def book_tickets():
     return redirect(url_for('order_detail', order_id=order.id))
 
 @app.route('/orders')
+@login_required
 def orders():
-    if 'user_id' not in session:
-        flash('请先登录', 'error')
-        return redirect(url_for('login'))
-    
     orders = Order.query.filter_by(user_id=session['user_id']).order_by(Order.created_at.desc()).all()
     return render_template('orders.html', orders=orders)
 
 @app.route('/order/<int:order_id>')
+@login_required
 def order_detail(order_id):
-    if 'user_id' not in session:
-        flash('请先登录', 'error')
-        return redirect(url_for('login'))
-    
     order = Order.query.get_or_404(order_id)
     
     if order.user_id != session['user_id'] and not session.get('is_admin', False):
@@ -403,11 +415,8 @@ def order_detail(order_id):
     return render_template('order_detail.html', order=order)
 
 @app.route('/admin')
+@admin_required
 def admin_dashboard():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     events = Event.query.count()
     shows = Show.query.count()
     users = User.query.count()
@@ -421,20 +430,14 @@ def admin_dashboard():
                           total_sales=total_sales, recent_orders=recent_orders)
 
 @app.route('/admin/events')
+@admin_required
 def admin_events():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     events = Event.query.order_by(Event.created_at.desc()).all()
     return render_template('admin/events.html', events=events)
 
 @app.route('/admin/event/add', methods=['GET', 'POST'])
+@admin_required
 def admin_add_event():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
         description = request.form.get('description', '').strip()
@@ -465,11 +468,8 @@ def admin_add_event():
     return render_template('admin/event_form.html', event=None)
 
 @app.route('/admin/event/<int:event_id>/edit', methods=['GET', 'POST'])
+@admin_required
 def admin_edit_event(event_id):
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     event = Event.query.get_or_404(event_id)
     
     if request.method == 'POST':
@@ -487,11 +487,8 @@ def admin_edit_event(event_id):
     return render_template('admin/event_form.html', event=event)
 
 @app.route('/admin/event/<int:event_id>/delete', methods=['POST'])
+@admin_required
 def admin_delete_event(event_id):
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     event = Event.query.get_or_404(event_id)
     
     db.session.delete(event)
@@ -501,20 +498,14 @@ def admin_delete_event(event_id):
     return redirect(url_for('admin_events'))
 
 @app.route('/admin/shows')
+@admin_required
 def admin_shows():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     shows = Show.query.order_by(Show.date, Show.time).all()
     return render_template('admin/shows.html', shows=shows)
 
 @app.route('/admin/show/add', methods=['GET', 'POST'])
+@admin_required
 def admin_add_show():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     events = Event.query.all()
     
     if request.method == 'POST':
@@ -575,11 +566,8 @@ def admin_add_show():
     return render_template('admin/show_form.html', show=None, events=events)
 
 @app.route('/admin/show/<int:show_id>/edit', methods=['GET', 'POST'])
+@admin_required
 def admin_edit_show(show_id):
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     show = Show.query.get_or_404(show_id)
     events = Event.query.all()
     
@@ -606,11 +594,8 @@ def admin_edit_show(show_id):
     return render_template('admin/show_form.html', show=show, events=events)
 
 @app.route('/admin/show/<int:show_id>/delete', methods=['POST'])
+@admin_required
 def admin_delete_show(show_id):
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     show = Show.query.get_or_404(show_id)
     
     db.session.delete(show)
@@ -620,20 +605,14 @@ def admin_delete_show(show_id):
     return redirect(url_for('admin_shows'))
 
 @app.route('/admin/orders')
+@admin_required
 def admin_orders():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     orders = Order.query.order_by(Order.created_at.desc()).all()
     return render_template('admin/orders.html', orders=orders)
 
 @app.route('/admin/users')
+@admin_required
 def admin_users():
-    if not session.get('is_admin', False):
-        flash('请先以管理员身份登录', 'error')
-        return redirect(url_for('admin_login'))
-    
     users = User.query.order_by(User.created_at.desc()).all()
     return render_template('admin/users.html', users=users)
 
