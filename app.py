@@ -6,6 +6,9 @@ import random
 import string
 import time as time_module
 import threading
+import re
+
+EMAIL_REGEX = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
 
 from config import Config
 from models import db, User, Event, Show, Seat, Order, OrderItem, Review, Favorite, Coupon, UserCoupon, Notification
@@ -483,34 +486,53 @@ def profile():
         new_password = request.form.get('new_password', '')
         confirm_password = request.form.get('confirm_password', '')
         
-        existing_user = User.query.filter_by(email=email).first()
-        if existing_user and existing_user.id != user.id:
-            flash('邮箱已被其他账户使用', 'error')
-            return redirect(url_for('profile'))
+        errors = {}
+        
+        if not email:
+            errors['email'] = '邮箱不能为空'
+        elif not EMAIL_REGEX.match(email):
+            errors['email'] = '邮箱格式不正确，请输入有效的邮箱地址'
+        else:
+            existing_user = User.query.filter_by(email=email).first()
+            if existing_user and existing_user.id != user.id:
+                errors['email'] = '邮箱已被其他账户使用'
+        
+        password_change_attempted = new_password or current_password or confirm_password
+        if password_change_attempted:
+            if new_password:
+                if not current_password:
+                    errors['current_password'] = '修改密码必须验证当前密码'
+                elif not user.check_password(current_password):
+                    errors['current_password'] = '当前密码错误，请重新输入'
+                
+                if len(new_password) < 6:
+                    errors['new_password'] = '新密码长度不能少于6位'
+                elif new_password != confirm_password:
+                    errors['confirm_password'] = '两次输入的新密码不一致'
+            elif current_password or confirm_password:
+                if not new_password:
+                    errors['new_password'] = '请输入新密码'
+        
+        if errors:
+            for field, message in errors.items():
+                flash(message, 'error')
+            return render_template('profile.html', user=user, errors=errors,
+                                   email=email, phone=phone)
         
         user.email = email
         user.phone = phone
         
         if new_password:
-            if not current_password:
-                flash('请输入当前密码', 'error')
-                return redirect(url_for('profile'))
-            
-            if not user.check_password(current_password):
-                flash('当前密码错误', 'error')
-                return redirect(url_for('profile'))
-            
-            if new_password != confirm_password:
-                flash('两次输入的新密码不一致', 'error')
-                return redirect(url_for('profile'))
-            
             user.set_password(new_password)
+            flash('密码修改成功', 'success')
         
         db.session.commit()
-        flash('个人信息更新成功', 'success')
+        if not new_password:
+            flash('个人信息更新成功', 'success')
         return redirect(url_for('profile'))
     
-    return render_template('profile.html', user=user)
+    errors = request.args.get('errors', {})
+    return render_template('profile.html', user=user, errors=errors)
 
 @app.route('/book', methods=['POST'])
 @login_required
