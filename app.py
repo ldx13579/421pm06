@@ -8,7 +8,7 @@ import time as time_module
 import threading
 
 from config import Config
-from models import db, User, Event, Show, Seat, Order, OrderItem
+from models import db, User, Event, Show, Seat, Order, OrderItem, Review, Favorite, Coupon, UserCoupon, Notification
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -83,6 +83,77 @@ def generate_order_number():
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
     return f'TK{timestamp}{random_str}'
+
+def generate_coupon_code():
+    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
+
+def calculate_discount(original_price, coupon=None, member_discount=1.0):
+    coupon_discount = 0
+    final_price = original_price
+    
+    if coupon:
+        if coupon.coupon_type == 'fixed':
+            if original_price >= coupon.min_amount:
+                coupon_discount = min(coupon.discount_value, original_price)
+                if coupon.max_discount:
+                    coupon_discount = min(coupon_discount, coupon.max_discount)
+        elif coupon.coupon_type == 'percent':
+            if original_price >= coupon.min_amount:
+                coupon_discount = original_price * (1 - coupon.discount_value / 100)
+                if coupon.max_discount:
+                    coupon_discount = min(coupon_discount, coupon.max_discount)
+                coupon_discount = round(coupon_discount, 2)
+    
+    discount_before_member = original_price - coupon_discount
+    member_discount_amount = discount_before_member * (1 - member_discount)
+    final_price = discount_before_member - member_discount_amount
+    
+    final_price = max(0, round(final_price, 2))
+    total_discount = original_price - final_price
+    
+    return {
+        'original_price': original_price,
+        'coupon_discount': coupon_discount,
+        'member_discount_amount': member_discount_amount,
+        'total_discount': total_discount,
+        'final_price': final_price
+    }
+
+def create_notification(user_id, notification_type, title, content=None, related_event_id=None, related_order_id=None):
+    notification = Notification(
+        user_id=user_id,
+        notification_type=notification_type,
+        title=title,
+        content=content,
+        related_event_id=related_event_id,
+        related_order_id=related_order_id
+    )
+    db.session.add(notification)
+    return notification
+
+def get_unread_notification_count(user_id):
+    return Notification.query.filter_by(user_id=user_id, is_read=False).count()
+
+def is_favorite(user_id, event_id):
+    return Favorite.query.filter_by(user_id=user_id, event_id=event_id).first() is not None
+
+def update_event_rating(event_id):
+    reviews = Review.query.filter_by(event_id=event_id).all()
+    if not reviews:
+        return
+    
+    event = Event.query.get(event_id)
+    if event:
+        event.review_count = len(reviews)
+        event.average_rating = round(sum(r.rating for r in reviews) / len(reviews), 1)
+        db.session.commit()
+
+@app.context_processor
+def inject_notifications():
+    if 'user_id' in session:
+        unread_count = get_unread_notification_count(session['user_id'])
+        return {'unread_notification_count': unread_count}
+    return {'unread_notification_count': 0}
 
 def init_database():
     from sqlalchemy import inspect
@@ -236,7 +307,18 @@ def events():
 def event_detail(event_id):
     event = Event.query.get_or_404(event_id)
     shows = Show.query.filter_by(event_id=event_id).order_by(Show.date, Show.time).all()
-    return render_template('event_detail.html', event=event, shows=shows)
+    
+    is_favorite = False
+    if 'user_id' in session:
+        is_favorite = Favorite.query.filter_by(
+            user_id=session['user_id'],
+            event_id=event_id
+        ).first() is not None
+    
+    reviews = Review.query.filter_by(event_id=event_id).order_by(Review.created_at.desc()).limit(10).all()
+    
+    return render_template('event_detail.html', event=event, shows=shows,
+                          is_favorite=is_favorite, reviews=reviews)
 
 @app.route('/show/<int:show_id>')
 def show_detail(show_id):
@@ -253,8 +335,27 @@ def show_detail(show_id):
     
     sorted_rows = sorted(seats_by_row.keys())
     
+    current_user = None
+    available_coupons = []
+    
+    if 'user_id' in session:
+        current_user = User.query.get(session['user_id'])
+        
+        now = datetime.now()
+        user_coupons = UserCoupon.query.filter_by(
+            user_id=session['user_id'],
+            status='unused'
+        ).all()
+        
+        for uc in user_coupons:
+            coupon = uc.coupon
+            if coupon and coupon.start_date <= now <= coupon.end_date and coupon.is_active:
+                if coupon.used_quantity < coupon.total_quantity:
+                    available_coupons.append(uc)
+    
     return render_template('show_detail.html', show=show, event=event, 
-                          seats_by_row=seats_by_row, sorted_rows=sorted_rows)
+                          seats_by_row=seats_by_row, sorted_rows=sorted_rows,
+                          current_user=current_user, available_coupons=available_coupons)
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
@@ -416,6 +517,7 @@ def profile():
 def book_tickets():
     show_id = request.form.get('show_id', type=int)
     selected_seats = request.form.getlist('seats')
+    user_coupon_id = request.form.get('user_coupon_id', type=int)
     
     if not show_id or not selected_seats:
         flash('请选择座位', 'error')
@@ -423,9 +525,11 @@ def book_tickets():
     
     seat_ids = [int(s) for s in selected_seats]
     seat_count = len(seat_ids)
+    user_id = session['user_id']
     
     try:
         show = Show.query.get_or_404(show_id)
+        user = User.query.get(user_id)
         
         if show.available_seats < seat_count:
             flash('座位不足，请重新选择', 'error')
@@ -442,13 +546,38 @@ def book_tickets():
             flash('部分座位已被他人购买，请重新选择', 'error')
             return redirect(url_for('show_detail', show_id=show_id))
         
-        total_price = sum(seat.price for seat in seat_objects)
+        original_price = sum(seat.price for seat in seat_objects)
+        
+        user_coupon = None
+        if user_coupon_id:
+            user_coupon = UserCoupon.query.filter_by(
+                id=user_coupon_id,
+                user_id=user_id,
+                status='unused'
+            ).first()
+        
+        coupon = None
+        if user_coupon:
+            coupon = user_coupon.coupon
+        
+        discount_result = calculate_discount(
+            original_price, 
+            coupon, 
+            user.member_discount
+        )
+        
+        points_earned = int(discount_result['final_price'] // 10)
         
         order = Order(
             order_number=generate_order_number(),
-            user_id=session['user_id'],
+            user_id=user_id,
             show_id=show_id,
-            total_price=total_price,
+            user_coupon_id=user_coupon_id if user_coupon else None,
+            original_price=original_price,
+            coupon_discount=discount_result['coupon_discount'],
+            member_discount=discount_result['member_discount_amount'],
+            total_price=discount_result['final_price'],
+            points_earned=points_earned,
             status='confirmed'
         )
         
@@ -467,16 +596,76 @@ def book_tickets():
         
         show.available_seats = show.available_seats - seat_count
         
+        user.points += points_earned
+        
+        if user_coupon:
+            user_coupon.status = 'used'
+            user_coupon.used_at = datetime.now()
+            user_coupon.order_id = order.id
+            
+            coupon = user_coupon.coupon
+            coupon.used_quantity += 1
+        
+        create_notification(
+            user_id=user_id,
+            notification_type='order_confirm',
+            title='购票成功',
+            content=f'您已成功购买 {show.event.title} 演出票，订单号：{order.order_number}',
+            related_event_id=show.event_id,
+            related_order_id=order.id
+        )
+        
         db.session.commit()
         
-        flash(f'购票成功！订单号：{order.order_number}', 'success')
+        flash(f'购票成功！订单号：{order.order_number}，获得{points_earned}积分', 'success')
         return redirect(url_for('order_detail', order_id=order.id))
         
     except Exception as e:
         db.session.rollback()
-        app.logger.error(f"购票失败: {str(e)}")
+        app.logger.error(f"购票失败: {str(e)}", exc_info=True)
         flash('购票失败，请稍后重试', 'error')
         return redirect(url_for('show_detail', show_id=show_id))
+
+@app.route('/api/check-seats', methods=['POST'])
+@login_required
+def check_seats():
+    show_id = request.json.get('show_id')
+    seat_ids = request.json.get('seat_ids', [])
+    
+    if not show_id or not seat_ids:
+        return jsonify({'available': False, 'message': '参数错误'})
+    
+    available = db.session.query(Seat).filter(
+        Seat.id.in_(seat_ids),
+        Seat.show_id == show_id,
+        Seat.is_available == True
+    ).count() == len(seat_ids)
+    
+    return jsonify({'available': available})
+
+@app.route('/api/calculate-discount', methods=['POST'])
+@login_required
+def api_calculate_discount():
+    original_price = request.json.get('original_price', 0)
+    user_coupon_id = request.json.get('user_coupon_id')
+    
+    user = User.query.get(session['user_id'])
+    user_coupon = None
+    
+    if user_coupon_id:
+        user_coupon = UserCoupon.query.filter_by(
+            id=user_coupon_id,
+            user_id=session['user_id'],
+            status='unused'
+        ).first()
+    
+    coupon = None
+    if user_coupon:
+        coupon = user_coupon.coupon
+    
+    result = calculate_discount(original_price, coupon, user.member_discount)
+    
+    return jsonify(result)
 
 @app.route('/orders')
 @login_required
@@ -696,6 +885,222 @@ def admin_orders():
 def admin_users():
     users = User.query.order_by(User.created_at.desc()).all()
     return render_template('admin/users.html', users=users)
+
+@app.route('/api/favorite/<int:event_id>', methods=['POST'])
+@login_required
+def toggle_favorite(event_id):
+    user_id = session['user_id']
+    event = Event.query.get_or_404(event_id)
+    
+    favorite = Favorite.query.filter_by(user_id=user_id, event_id=event_id).first()
+    
+    if favorite:
+        db.session.delete(favorite)
+        db.session.commit()
+        return jsonify({'success': True, 'is_favorite': False})
+    else:
+        favorite = Favorite(
+            user_id=user_id,
+            event_id=event_id,
+            notify_on_sale=True,
+            notify_on_available=True
+        )
+        db.session.add(favorite)
+        db.session.commit()
+        return jsonify({'success': True, 'is_favorite': True})
+
+@app.route('/favorites')
+@login_required
+def favorites():
+    user_id = session['user_id']
+    favorites = Favorite.query.filter_by(user_id=user_id).order_by(Favorite.created_at.desc()).all()
+    return render_template('favorites.html', favorites=favorites)
+
+@app.route('/review/<int:order_id>', methods=['GET', 'POST'])
+@login_required
+def write_review(order_id):
+    user_id = session['user_id']
+    order = Order.query.get_or_404(order_id)
+    
+    if order.user_id != user_id:
+        flash('无权评价此订单', 'error')
+        return redirect(url_for('orders'))
+    
+    if order.review:
+        flash('您已评价过此订单', 'warning')
+        return redirect(url_for('order_detail', order_id=order_id))
+    
+    if request.method == 'POST':
+        rating = request.form.get('rating', type=int)
+        content = request.form.get('content', '').strip()
+        is_anonymous = request.form.get('is_anonymous') == 'on'
+        
+        if not rating or rating < 1 or rating > 5:
+            flash('请选择评分', 'error')
+            return redirect(url_for('write_review', order_id=order_id))
+        
+        if not content:
+            flash('请填写评价内容', 'error')
+            return redirect(url_for('write_review', order_id=order_id))
+        
+        review = Review(
+            user_id=user_id,
+            event_id=order.show.event_id,
+            order_id=order_id,
+            rating=rating,
+            content=content,
+            is_anonymous=is_anonymous
+        )
+        
+        db.session.add(review)
+        db.session.commit()
+        
+        update_event_rating(order.show.event_id)
+        
+        flash('评价提交成功', 'success')
+        return redirect(url_for('order_detail', order_id=order_id))
+    
+    return render_template('review_form.html', order=order)
+
+@app.route('/notifications')
+@login_required
+def notifications():
+    user_id = session['user_id']
+    notifications = Notification.query.filter_by(user_id=user_id).order_by(Notification.created_at.desc()).all()
+    
+    unread = Notification.query.filter_by(user_id=user_id, is_read=False).all()
+    for notification in unread:
+        notification.is_read = True
+        notification.read_at = datetime.now()
+    
+    db.session.commit()
+    
+    return render_template('notifications.html', notifications=notifications)
+
+@app.route('/coupons')
+@login_required
+def my_coupons():
+    user_id = session['user_id']
+    now = datetime.now()
+    
+    user_coupons = UserCoupon.query.filter_by(user_id=user_id).order_by(UserCoupon.obtained_at.desc()).all()
+    
+    available_coupons = []
+    for uc in user_coupons:
+        if uc.status == 'unused':
+            coupon = uc.coupon
+            if coupon and coupon.start_date <= now <= coupon.end_date and coupon.is_active:
+                available_coupons.append(uc)
+    
+    return render_template('coupons.html', user_coupons=user_coupons, available_coupons=available_coupons)
+
+@app.route('/api/claim-coupon', methods=['POST'])
+@login_required
+def claim_coupon():
+    user_id = session['user_id']
+    code = request.json.get('code', '').strip().upper()
+    
+    if not code:
+        return jsonify({'success': False, 'message': '请输入优惠券码'})
+    
+    coupon = Coupon.query.filter_by(code=code).first()
+    
+    if not coupon:
+        return jsonify({'success': False, 'message': '优惠券不存在'})
+    
+    now = datetime.now()
+    if not coupon.is_active or now < coupon.start_date or now > coupon.end_date:
+        return jsonify({'success': False, 'message': '优惠券不可用或已过期'})
+    
+    if coupon.used_quantity >= coupon.total_quantity:
+        return jsonify({'success': False, 'message': '优惠券已被领取完'})
+    
+    existing = UserCoupon.query.filter_by(user_id=user_id, coupon_id=coupon.id).first()
+    if existing:
+        return jsonify({'success': False, 'message': '您已领取过此优惠券'})
+    
+    user_count = UserCoupon.query.filter_by(user_id=user_id, coupon_id=coupon.id).count()
+    if user_count >= coupon.per_user_limit:
+        return jsonify({'success': False, 'message': f'每人限领{coupon.per_user_limit}张'})
+    
+    user_coupon = UserCoupon(
+        user_id=user_id,
+        coupon_id=coupon.id,
+        status='unused'
+    )
+    
+    db.session.add(user_coupon)
+    db.session.commit()
+    
+    return jsonify({'success': True, 'message': f'成功领取：{coupon.name}'})
+
+@app.route('/admin/coupons')
+@admin_required
+def admin_coupons():
+    coupons = Coupon.query.order_by(Coupon.created_at.desc()).all()
+    return render_template('admin/coupons.html', coupons=coupons)
+
+@app.route('/admin/coupon/add', methods=['GET', 'POST'])
+@admin_required
+def admin_add_coupon():
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        coupon_type = request.form.get('coupon_type', '')
+        discount_value = request.form.get('discount_value', type=float)
+        min_amount = request.form.get('min_amount', type=float, default=0)
+        max_discount = request.form.get('max_discount', type=float)
+        total_quantity = request.form.get('total_quantity', type=int, default=100)
+        per_user_limit = request.form.get('per_user_limit', type=int, default=1)
+        start_date_str = request.form.get('start_date', '')
+        end_date_str = request.form.get('end_date', '')
+        
+        if not all([name, coupon_type, discount_value, start_date_str, end_date_str]):
+            flash('请填写所有必填项', 'error')
+            return redirect(url_for('admin_add_coupon'))
+        
+        try:
+            start_date = datetime.strptime(start_date_str, '%Y-%m-%dT%H:%M')
+            end_date = datetime.strptime(end_date_str, '%Y-%m-%dT%H:%M')
+        except ValueError:
+            flash('日期格式错误', 'error')
+            return redirect(url_for('admin_add_coupon'))
+        
+        code = generate_coupon_code()
+        
+        coupon = Coupon(
+            code=code,
+            name=name,
+            coupon_type=coupon_type,
+            discount_value=discount_value,
+            min_amount=min_amount,
+            max_discount=max_discount,
+            total_quantity=total_quantity,
+            per_user_limit=per_user_limit,
+            start_date=start_date,
+            end_date=end_date
+        )
+        
+        db.session.add(coupon)
+        db.session.commit()
+        
+        flash(f'优惠券创建成功！优惠券码：{code}', 'success')
+        return redirect(url_for('admin_coupons'))
+    
+    return render_template('admin/coupon_form.html', coupon=None)
+
+@app.route('/api/check-review-eligible/<int:order_id>')
+@login_required
+def check_review_eligible(order_id):
+    user_id = session['user_id']
+    order = Order.query.get_or_404(order_id)
+    
+    if order.user_id != user_id:
+        return jsonify({'eligible': False, 'message': '无权评价'})
+    
+    if order.review:
+        return jsonify({'eligible': False, 'message': '已评价'})
+    
+    return jsonify({'eligible': True})
 
 @app.errorhandler(Exception)
 def handle_exception(e):

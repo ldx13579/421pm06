@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+
+{% block title %}评价演出 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('orders') }}">我的订单</a></li>
+            <li class="breadcrumb-item active" aria-current="page">评价演出</li>
+        </ol>
+    </nav>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-star me-2"></i>评价演出</h5>
+                </div>
+                <div class="card-body p-4">
+                    <div class="mb-4 p-3 bg-light rounded">
+                        <h6 class="mb-2">{{ order.show.event.title }}</h6>
+                        <p class="text-muted mb-0">
+                            <i class="fas fa-calendar-day me-2"></i>{{ order.show.date.strftime('%Y-%m-%d') }}
+                            <i class="fas fa-clock mx-2"></i>{{ order.show.time.strftime('%H:%M') }}
+                            <i class="fas fa-map-marker-alt mx-2"></i>{{ order.show.venue }}
+                        </p>
+                        <p class="text-muted mb-0 mt-1">
+                            <i class="fas fa-chair me-2"></i>座位：{{ order.seats|join(', ') }}
+                        </p>
+                    </div>
+
+                    <form method="POST">
+                        <div class="mb-4">
+                            <label class="form-label"><strong>评分 <span class="text-danger">*</span></strong></label>
+                            <div class="d-flex align-items-center" id="ratingStars">
+                                {% for i in range(1, 6) %}
+                                <i class="far fa-star fa-2x text-warning me-2 rating-star" data-rating="{{ i }}" style="cursor: pointer;"></i>
+                                {% endfor %}
+                                <span class="ms-3 text-muted" id="ratingText">请选择评分</span>
+                                <input type="hidden" name="rating" id="ratingInput" value="">
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="content" class="form-label"><strong>评价内容 <span class="text-danger">*</span></strong></label>
+                            <textarea class="form-control" id="content" name="content" rows="5" 
+                                      placeholder="请分享您的观看体验，帮助其他用户做出选择..." required></textarea>
+                        </div>
+
+                        <div class="mb-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="is_anonymous" name="is_anonymous">
+                                <label class="form-check-label" for="is_anonymous">
+                                    匿名评价（不显示您的用户名）
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end">
+                            <a href="{{ url_for('order_detail', order_id=order.id) }}" class="btn btn-outline-secondary me-2">
+                                <i class="fas fa-times me-2"></i>取消
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-paper-plane me-2"></i>提交评价
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const stars = document.querySelectorAll('.rating-star');
+    const ratingInput = document.getElementById('ratingInput');
+    const ratingText = document.getElementById('ratingText');
+    let selectedRating = 0;
+
+    const ratingDescriptions = {
+        1: '很差',
+        2: '一般',
+        3: '还可以',
+        4: '很好',
+        5: '非常棒'
+    };
+
+    stars.forEach(star => {
+        star.addEventListener('mouseenter', function() {
+            const rating = parseInt(this.dataset.rating);
+            updateStars(rating, true);
+        });
+
+        star.addEventListener('mouseleave', function() {
+            updateStars(selectedRating, false);
+        });
+
+        star.addEventListener('click', function() {
+            selectedRating = parseInt(this.dataset.rating);
+            ratingInput.value = selectedRating;
+            updateStars(selectedRating, false);
+        });
+    });
+
+    function updateStars(rating, isHover) {
+        stars.forEach(star => {
+            const starRating = parseInt(star.dataset.rating);
+            if (starRating <= rating) {
+                star.classList.remove('far');
+                star.classList.add('fas');
+            } else {
+                star.classList.remove('fas');
+                star.classList.add('far');
+            }
+        });
+
+        if (rating > 0) {
+            ratingText.textContent = ratingDescriptions[rating] || `${rating}星`;
+        } else {
+            ratingText.textContent = '请选择评分';
+        }
+    }
+});
+</script>
+{% endblock %}

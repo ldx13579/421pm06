@@ -13,7 +13,6 @@
     </nav>
 
     <div class="row">
-        <!-- 演出信息 -->
         <div class="col-lg-8">
             <div class="card mb-4">
                 {% if event.image_url %}
@@ -25,8 +24,27 @@
                 {% endif %}
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-start mb-3">
-                        <span class="category-badge">{{ event.category }}</span>
-                        <span class="price-tag">¥{{ event.price }} 起</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="category-badge">{{ event.category }}</span>
+                            {% if event.average_rating %}
+                            <span class="badge bg-warning text-dark">
+                                <i class="fas fa-star"></i> {{ event.average_rating|round(1) }}
+                                <span class="text-muted small">({{ event.review_count }})</span>
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if session.get('user_id') %}
+                            <form method="post" action="{{ url_for('toggle_favorite', event_id=event.id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn {% if is_favorite %}btn-danger{% else %}btn-outline-danger{% endif %} btn-sm favorite-btn">
+                                    <i class="fas fa-heart"></i>
+                                    {% if is_favorite %}已收藏{% else %}收藏{% endif %}
+                                </button>
+                            </form>
+                            {% endif %}
+                            <span class="price-tag">¥{{ event.price }} 起</span>
+                        </div>
                     </div>
                     <h1 class="card-title mb-3">{{ event.title }}</h1>
                     
@@ -60,9 +78,41 @@
                     <p class="card-text text-muted">{{ event.description }}</p>
                 </div>
             </div>
+
+            {% if reviews %}
+            <div class="card">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="fas fa-comments me-2"></i>用户评价</h5>
+                </div>
+                <div class="card-body">
+                    {% for review in reviews %}
+                    <div class="mb-4 {% if not loop.last %}border-bottom pb-4{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="avatar-sm bg-primary text-white rounded-circle d-flex align-items-center justify-content-center">
+                                    {{ review.user.username[0]|upper }}
+                                </div>
+                                <div>
+                                    <h6 class="mb-0">{{ review.user.username }}</h6>
+                                    <small class="text-muted">{{ review.created_at.strftime('%Y-%m-%d') }}</small>
+                                </div>
+                            </div>
+                            <div class="rating-display">
+                                {% for i in range(1, 6) %}
+                                    <i class="fas fa-star {% if i <= review.rating %}text-warning{% else %}text-muted{% endif %}"></i>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% if review.content %}
+                        <p class="text-muted mb-0">{{ review.content }}</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
         </div>
 
-        <!-- 侧边栏 -->
         <div class="col-lg-4">
             <div class="card sticky-top" style="top: 2rem;">
                 <div class="card-header bg-primary text-white">
@@ -95,9 +145,17 @@
                                     选座购票
                                 </a>
                                 {% else %}
-                                <span class="badge bg-danger">
+                                <span class="badge bg-danger mb-2">
                                     已售罄
                                 </span>
+                                {% if session.get('user_id') %}
+                                <form method="post" action="{{ url_for('toggle_favorite', event_id=event.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm {% if is_favorite %}btn-warning{% else %}btn-outline-warning{% endif %}">
+                                        <i class="fas fa-bell"></i> {% if is_favorite %}取消提醒{% else %}开售提醒{% endif %}
+                                    </button>
+                                </form>
+                                {% endif %}
                                 {% endif %}
                             </div>
                         </div>

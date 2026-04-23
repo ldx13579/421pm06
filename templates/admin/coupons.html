@@ -1,0 +1,128 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}优惠券管理 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-ticket-alt me-2"></i>优惠券管理</h1>
+    <a href="{{ url_for('admin_add_coupon') }}" class="btn btn-primary">
+        <i class="fas fa-plus me-2"></i>创建优惠券
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if coupons %}
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>优惠券码</th>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>优惠</th>
+                    <th>使用条件</th>
+                    <th>数量</th>
+                    <th>有效期</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for coupon in coupons %}
+                <tr>
+                    <td class="fw-bold">{{ coupon.code }}</td>
+                    <td>{{ coupon.name }}</td>
+                    <td>
+                        {% if coupon.coupon_type == 'fixed' %}
+                        <span class="badge bg-info">满减券</span>
+                        {% else %}
+                        <span class="badge bg-warning">折扣券</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-danger fw-bold">
+                        {% if coupon.coupon_type == 'fixed' %}
+                        ¥{{ coupon.discount_value }}
+                        {% else %}
+                        {{ coupon.discount_value }}折
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if coupon.min_amount > 0 %}
+                        满¥{{ coupon.min_amount }}
+                        {% else %}
+                        无门槛
+                        {% endif %}
+                        {% if coupon.max_discount %}
+                        <br><small class="text-muted">最高优惠¥{{ coupon.max_discount }}</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="{% if coupon.used_quantity >= coupon.total_quantity %}text-danger{% endif %}">
+                            {{ coupon.used_quantity }} / {{ coupon.total_quantity }}
+                        </span>
+                    </td>
+                    <td>
+                        <small>
+                            {{ coupon.start_date.strftime('%Y-%m-%d') }}
+                            <br>至 {{ coupon.end_date.strftime('%Y-%m-%d') }}
+                        </small>
+                    </td>
+                    <td>
+                        {% set now = datetime.now() %}
+                        {% if not coupon.is_active %}
+                        <span class="badge bg-secondary">已停用</span>
+                        {% elif now < coupon.start_date %}
+                        <span class="badge bg-info">未开始</span>
+                        {% elif now > coupon.end_date %}
+                        <span class="badge bg-danger">已过期</span>
+                        {% elif coupon.used_quantity >= coupon.total_quantity %}
+                        <span class="badge bg-secondary">已领完</span>
+                        {% else %}
+                        <span class="badge bg-success">进行中</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-secondary copy-btn" data-code="{{ coupon.code }}" title="复制券码">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-ticket-alt"></i>
+            <h5>暂无优惠券</h5>
+            <p class="text-muted mb-0">点击上方按钮创建优惠券</p>
+            <a href="{{ url_for('admin_add_coupon') }}" class="btn btn-primary mt-3">
+                <i class="fas fa-plus me-2"></i>创建优惠券
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const code = this.dataset.code;
+            navigator.clipboard.writeText(code).then(() => {
+                const originalHtml = this.innerHTML;
+                this.innerHTML = '<i class="fas fa-check"></i>';
+                this.classList.remove('btn-outline-secondary');
+                this.classList.add('btn-success');
+                setTimeout(() => {
+                    this.innerHTML = originalHtml;
+                    this.classList.remove('btn-success');
+                    this.classList.add('btn-outline-secondary');
+                }, 2000);
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

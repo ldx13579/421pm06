@@ -24,6 +24,14 @@
                         <i class="fas fa-clock mx-2"></i>{{ show.time.strftime('%H:%M') }}
                         <i class="fas fa-map-marker-alt mx-2"></i>{{ show.venue }}
                     </p>
+                    {% if session.user_id %}
+                    {% set user = current_user %}
+                    {% if user and user.member_level != '普通会员' %}
+                    <p class="text-primary small mt-2 mb-0">
+                        <i class="fas fa-crown me-1"></i>{{ user.member_level }}专享：{{ (1 - user.member_discount) * 100 | int }}%折扣
+                    </p>
+                    {% endif %}
+                    {% endif %}
                 </div>
                 <div class="col-md-4 text-end">
                     <span class="text-muted">剩余座位：</span>
@@ -77,7 +85,7 @@
                 <div class="seat-legend">
                     <div class="legend-item">
                         <div class="legend-box" style="background-color: #8b5cf6;"></div>
-                        <span class="small">VIP座</span>
+                        <span class="small">VIP座（1.5倍价格）</span>
                     </div>
                     <div class="legend-item">
                         <div class="legend-box" style="background-color: #10b981;"></div>
@@ -95,6 +103,45 @@
             </div>
         </div>
 
+        <!-- 优惠券选择 -->
+        {% if session.user_id and available_coupons %}
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-ticket-alt me-2"></i>选择优惠券</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <select class="form-select" id="couponSelect" name="user_coupon_id">
+                            <option value="">不使用优惠券</option>
+                            {% for uc in available_coupons %}
+                            {% set coupon = uc.coupon %}
+                            <option value="{{ uc.id }}" data-min-amount="{{ coupon.min_amount }}" 
+                                    data-type="{{ coupon.coupon_type }}" data-value="{{ coupon.discount_value }}"
+                                    data-max-discount="{{ coupon.max_discount or '' }}">
+                                {{ coupon.name }} - 
+                                {% if coupon.coupon_type == 'fixed' %}
+                                减¥{{ coupon.discount_value }}
+                                {% else %}
+                                {{ coupon.discount_value }}折
+                                {% endif %}
+                                {% if coupon.min_amount > 0 %}
+                                (满¥{{ coupon.min_amount }})
+                                {% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <a href="{{ url_for('my_coupons') }}" class="btn btn-outline-primary btn-sm">
+                            <i class="fas fa-plus me-1"></i>去领取
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- 已选座位和总价 -->
         <div class="card mb-4">
             <div class="card-body">
@@ -105,6 +152,22 @@
                             <p class="text-muted mb-0">请点击上方座位进行选择</p>
                         </div>
                         <div id="selectedSeatsInputs"></div>
+                        
+                        <!-- 价格明细 -->
+                        <div id="priceBreakdown" class="mt-3 d-none">
+                            <div class="row small text-muted">
+                                <div class="col-6">原价：</div>
+                                <div class="col-6 text-end" id="originalPriceDisplay">¥0.00</div>
+                            </div>
+                            <div class="row small text-muted" id="couponDiscountRow">
+                                <div class="col-6">优惠券优惠：</div>
+                                <div class="col-6 text-end text-danger" id="couponDiscountDisplay">-¥0.00</div>
+                            </div>
+                            <div class="row small text-muted" id="memberDiscountRow">
+                                <div class="col-6">会员折扣：</div>
+                                <div class="col-6 text-end text-danger" id="memberDiscountDisplay">-¥0.00</div>
+                            </div>
+                        </div>
                     </div>
                     <div class="col-md-4 text-end">
                         <p class="text-muted mb-1">总价</p>
@@ -123,6 +186,13 @@
             <i class="fas fa-calendar-times text-danger" style="font-size: 4rem;"></i>
             <h3 class="mt-4 mb-2">本场次已售罄</h3>
             <p class="text-muted mb-4">请选择其他场次</p>
+            
+            {% if session.user_id %}
+            <button class="btn btn-outline-primary me-2" onclick="toggleFavorite({{ event.id }})">
+                <i class="fas fa-bell me-1"></i>开售提醒
+            </button>
+            {% endif %}
+            
             <a href="{{ url_for('event_detail', event_id=event.id) }}" class="btn btn-primary">
                 <i class="fas fa-arrow-left me-2"></i>返回演出详情
             </a>
@@ -141,21 +211,73 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectedSeatsInputs = document.getElementById('selectedSeatsInputs');
     const totalPriceEl = document.getElementById('totalPrice');
     const bookBtn = document.getElementById('bookBtn');
+    const couponSelect = document.getElementById('couponSelect');
+    const priceBreakdown = document.getElementById('priceBreakdown');
+    const originalPriceDisplay = document.getElementById('originalPriceDisplay');
+    const couponDiscountDisplay = document.getElementById('couponDiscountDisplay');
+    const memberDiscountDisplay = document.getElementById('memberDiscountDisplay');
+    const couponDiscountRow = document.getElementById('couponDiscountRow');
+    const memberDiscountRow = document.getElementById('memberDiscountRow');
 
-    function updateDisplay() {
-        if (selectedSeats.size === 0) {
+    let memberDiscount = {{ session.user_id and current_user and current_user.member_discount or 1.0 }};
+
+    async function calculateDiscount(originalPrice, userCouponId) {
+        try {
+            const response = await fetch('/api/calculate-discount', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    original_price: originalPrice,
+                    user_coupon_id: userCouponId ? parseInt(userCouponId) : null
+                })
+            });
+            return await response.json();
+        } catch (error) {
+            console.error('计算折扣失败:', error);
+            return { final_price: originalPrice, total_discount: 0 };
+        }
+    }
+
+    async function updateDisplay() {
+        const seatCount = selectedSeats.size;
+        
+        if (seatCount === 0) {
             selectedSeatsDisplay.innerHTML = '<p class="text-muted mb-0">请点击上方座位进行选择</p>';
             totalPriceEl.textContent = '¥0.00';
             bookBtn.disabled = true;
             selectedSeatsInputs.innerHTML = '';
+            priceBreakdown.classList.add('d-none');
         } else {
             const seatsList = Array.from(selectedSeats.values()).map(s => 
                 `<span class="badge bg-warning me-2 mb-1">${s.label} (¥${s.price})</span>`
             ).join('');
             selectedSeatsDisplay.innerHTML = `<div class="mb-0">${seatsList}</div>`;
             
-            const total = Array.from(selectedSeats.values()).reduce((sum, s) => sum + s.price, 0);
-            totalPriceEl.textContent = `¥${total.toFixed(2)}`;
+            const originalPrice = Array.from(selectedSeats.values()).reduce((sum, s) => sum + s.price, 0);
+            
+            const userCouponId = couponSelect ? couponSelect.value : '';
+            const discountResult = await calculateDiscount(originalPrice, userCouponId);
+            
+            originalPriceDisplay.textContent = `¥${originalPrice.toFixed(2)}`;
+            
+            if (discountResult.coupon_discount > 0) {
+                couponDiscountRow.classList.remove('d-none');
+                couponDiscountDisplay.textContent = `-¥${discountResult.coupon_discount.toFixed(2)}`;
+            } else {
+                couponDiscountRow.classList.add('d-none');
+            }
+            
+            if (discountResult.member_discount_amount > 0) {
+                memberDiscountRow.classList.remove('d-none');
+                memberDiscountDisplay.textContent = `-¥${discountResult.member_discount_amount.toFixed(2)}`;
+            } else {
+                memberDiscountRow.classList.add('d-none');
+            }
+            
+            totalPriceEl.textContent = `¥${discountResult.final_price.toFixed(2)}`;
+            priceBreakdown.classList.remove('d-none');
             
             bookBtn.disabled = false;
             
@@ -187,6 +309,26 @@ document.addEventListener('DOMContentLoaded', function() {
             updateDisplay();
         });
     });
+
+    if (couponSelect) {
+        couponSelect.addEventListener('change', function() {
+            updateDisplay();
+        });
+    }
 });
+
+function toggleFavorite(eventId) {
+    fetch(`/api/favorite/${eventId}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    }).then(response => response.json())
+    .then(data => {
+        if (data.is_favorite) {
+            alert('已收藏，开售时将通过站内信通知您！');
+        }
+    });
+}
 </script>
 {% endblock %}

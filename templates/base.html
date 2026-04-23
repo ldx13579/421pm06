@@ -46,6 +46,20 @@
                 </ul>
                 <ul class="navbar-nav">
                     {% if session.user_id %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('notifications') }}">
+                            <i class="fas fa-bell me-1"></i>
+                            通知
+                            {% if unread_notification_count > 0 %}
+                            <span class="badge bg-danger">{{ unread_notification_count }}</span>
+                            {% endif %}
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('favorites') }}">
+                            <i class="fas fa-heart me-1"></i>收藏
+                        </a>
+                    </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
                             <i class="fas fa-user-circle me-1"></i>{{ session.username }}
@@ -56,6 +70,15 @@
                             </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('orders') }}">
                                 <i class="fas fa-history me-2"></i>订单记录
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('my_coupons') }}">
+                                <i class="fas fa-ticket-alt me-2"></i>我的优惠券
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('favorites') }}">
+                                <i class="fas fa-heart me-2"></i>我的收藏
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('notifications') }}">
+                                <i class="fas fa-bell me-2"></i>消息通知
                             </a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('logout') }}">

@@ -1,0 +1,226 @@
+{% extends 'base.html' %}
+
+{% block title %}我的优惠券 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item active" aria-current="page">我的优惠券</li>
+        </ol>
+    </nav>
+
+    <div class="page-header d-flex justify-content-between align-items-center">
+        <h1><i class="fas fa-ticket-alt text-primary me-2"></i>我的优惠券</h1>
+        <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#claimModal">
+            <i class="fas fa-plus me-2"></i>领取优惠券
+        </button>
+    </div>
+
+    <ul class="nav nav-tabs mb-4" id="couponTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="available-tab" data-bs-toggle="tab" data-bs-target="#available" type="button">
+                可用优惠券 ({{ available_coupons|length }})
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="used-tab" data-bs-toggle="tab" data-bs-target="#used" type="button">
+                已使用
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="expired-tab" data-bs-toggle="tab" data-bs-target="#expired" type="button">
+                已过期
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="couponTabContent">
+        <div class="tab-pane fade show active" id="available" role="tabpanel">
+            {% if available_coupons %}
+            <div class="row g-4">
+                {% for uc in available_coupons %}
+                {% set coupon = uc.coupon %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h5 class="card-title mb-1">{{ coupon.name }}</h5>
+                                    {% if coupon.coupon_type == 'fixed' %}
+                                    <h3 class="text-danger mb-0">¥{{ coupon.discount_value }}</h3>
+                                    {% else %}
+                                    <h3 class="text-danger mb-0">{{ coupon.discount_value }}折</h3>
+                                    {% endif %}
+                                </div>
+                                <span class="badge bg-success">可用</span>
+                            </div>
+                            
+                            {% if coupon.min_amount > 0 %}
+                            <p class="text-muted small mb-1">满¥{{ coupon.min_amount }}可用</p>
+                            {% endif %}
+                            
+                            {% if coupon.max_discount %}
+                            <p class="text-muted small mb-1">最高优惠¥{{ coupon.max_discount }}</p>
+                            {% endif %}
+                            
+                            <p class="text-muted small mb-0">
+                                <i class="far fa-clock me-1"></i>有效期：{{ coupon.start_date.strftime('%Y-%m-%d') }} 至 {{ coupon.end_date.strftime('%Y-%m-%d') }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <i class="fas fa-ticket-alt text-muted"></i>
+                <h4>暂无可用优惠券</h4>
+                <p class="text-muted mb-0">快去领取优惠券吧！</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-pane fade" id="used" role="tabpanel">
+            {% set used_coupons = user_coupons|selectattr('status', 'equalto', 'used')|list %}
+            {% if used_coupons %}
+            <div class="row g-4">
+                {% for uc in used_coupons %}
+                {% set coupon = uc.coupon %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 opacity-75">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h5 class="card-title mb-1">{{ coupon.name }}</h5>
+                                    {% if coupon.coupon_type == 'fixed' %}
+                                    <h3 class="text-secondary mb-0">¥{{ coupon.discount_value }}</h3>
+                                    {% else %}
+                                    <h3 class="text-secondary mb-0">{{ coupon.discount_value }}折</h3>
+                                    {% endif %}
+                                </div>
+                                <span class="badge bg-secondary">已使用</span>
+                            </div>
+                            <p class="text-muted small mb-0">
+                                使用时间：{{ uc.used_at.strftime('%Y-%m-%d %H:%M') if uc.used_at else '-' }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <i class="fas fa-ticket-alt text-muted"></i>
+                <h4>暂无已使用优惠券</h4>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-pane fade" id="expired" role="tabpanel">
+            {% set now = datetime.now() %}
+            {% set expired_coupons = user_coupons|selectattr('status', 'equalto', 'unused')|selectattr('coupon.end_date', 'lt', now)|list %}
+            {% if expired_coupons %}
+            <div class="row g-4">
+                {% for uc in expired_coupons %}
+                {% set coupon = uc.coupon %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 opacity-50">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h5 class="card-title mb-1">{{ coupon.name }}</h5>
+                                    {% if coupon.coupon_type == 'fixed' %}
+                                    <h3 class="text-secondary mb-0">¥{{ coupon.discount_value }}</h3>
+                                    {% else %}
+                                    <h3 class="text-secondary mb-0">{{ coupon.discount_value }}折</h3>
+                                    {% endif %}
+                                </div>
+                                <span class="badge bg-secondary">已过期</span>
+                            </div>
+                            <p class="text-muted small mb-0">
+                                有效期至：{{ coupon.end_date.strftime('%Y-%m-%d') }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <i class="fas fa-ticket-alt text-muted"></i>
+                <h4>暂无过期优惠券</h4>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="claimModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">领取优惠券</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="couponCode" class="form-label">请输入优惠券码</label>
+                    <input type="text" class="form-control" id="couponCode" placeholder="例如：ABC12345">
+                </div>
+                <div id="claimResult"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="claimBtn">
+                    <i class="fas fa-gift me-2"></i>领取
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const claimBtn = document.getElementById('claimBtn');
+    const couponCode = document.getElementById('couponCode');
+    const claimResult = document.getElementById('claimResult');
+    
+    claimBtn.addEventListener('click', function() {
+        const code = couponCode.value.trim();
+        
+        if (!code) {
+            claimResult.innerHTML = '<div class="alert alert-danger">请输入优惠券码</div>';
+            return;
+        }
+        
+        claimBtn.disabled = true;
+        claimBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>领取中...';
+        
+        fetch('/api/claim-coupon', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ code: code })
+        }).then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                claimResult.innerHTML = `<div class="alert alert-success">${data.message}</div>`;
+                setTimeout(() => {
+                    location.reload();
+                }, 1500);
+            } else {
+                claimResult.innerHTML = `<div class="alert alert-danger">${data.message}</div>`;
+            }
+        }).finally(() => {
+            claimBtn.disabled = false;
+            claimBtn.innerHTML = '<i class="fas fa-gift me-2"></i>领取';
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,154 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}{% if coupon %}编辑优惠券{% else %}创建优惠券{% endif %} - 管理后台{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_dashboard') }}">仪表盘</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin_coupons') }}">优惠券管理</a></li>
+        <li class="breadcrumb-item active" aria-current="page">
+            {% if coupon %}编辑优惠券{% else %}创建优惠券{% endif %}
+        </li>
+    </ol>
+</nav>
+
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            {% if coupon %}
+            <i class="fas fa-edit me-2"></i>编辑优惠券
+            {% else %}
+            <i class="fas fa-plus me-2"></i>创建优惠券
+            {% endif %}
+        </h5>
+    </div>
+    <div class="card-body">
+        <form method="POST">
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">优惠券名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="name" name="name" 
+                               value="{{ coupon.name if coupon else '' }}" required
+                               placeholder="例如：新用户专享优惠券">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="coupon_type" class="form-label">优惠类型 <span class="text-danger">*</span></label>
+                        <select class="form-select" id="coupon_type" name="coupon_type" required>
+                            <option value="">请选择类型</option>
+                            <option value="fixed" {% if coupon and coupon.coupon_type == 'fixed' %}selected{% endif %}>满减券（固定金额）</option>
+                            <option value="percent" {% if coupon and coupon.coupon_type == 'percent' %}selected{% endif %}>折扣券（折扣比例）</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="discount_value" class="form-label">
+                            <span id="discountLabel">优惠金额 (元)</span> <span class="text-danger">*</span>
+                        </label>
+                        <input type="number" class="form-control" id="discount_value" name="discount_value" 
+                               value="{{ coupon.discount_value if coupon else '' }}" step="0.01" min="0" required
+                               placeholder="例如：50">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="min_amount" class="form-label">最低消费金额 (元)</label>
+                        <input type="number" class="form-control" id="min_amount" name="min_amount" 
+                               value="{{ coupon.min_amount if coupon else '0' }}" step="0.01" min="0"
+                               placeholder="0 表示无门槛">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="max_discount" class="form-label">最高优惠金额 (元)</label>
+                        <input type="number" class="form-control" id="max_discount" name="max_discount" 
+                               value="{{ coupon.max_discount if coupon and coupon.max_discount else '' }}" step="0.01" min="0"
+                               placeholder="折扣券专用，限制最高优惠金额">
+                        <small class="text-muted">仅对折扣券有效，满减券可留空</small>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="per_user_limit" class="form-label">每人限领数量</label>
+                        <input type="number" class="form-control" id="per_user_limit" name="per_user_limit" 
+                               value="{{ coupon.per_user_limit if coupon else '1' }}" min="1"
+                               placeholder="默认每人限领1张">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="total_quantity" class="form-label">发放总数量 <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="total_quantity" name="total_quantity" 
+                               value="{{ coupon.total_quantity if coupon else '100' }}" min="1" required
+                               placeholder="默认100张">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="start_date" class="form-label">开始时间 <span class="text-danger">*</span></label>
+                        <input type="datetime-local" class="form-control" id="start_date" name="start_date" 
+                               value="{{ coupon.start_date.strftime('%Y-%m-%dT%H:%M') if coupon else '' }}" required>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="end_date" class="form-label">结束时间 <span class="text-danger">*</span></label>
+                        <input type="datetime-local" class="form-control" id="end_date" name="end_date" 
+                               value="{{ coupon.end_date.strftime('%Y-%m-%dT%H:%M') if coupon else '' }}" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end">
+                <a href="{{ url_for('admin_coupons') }}" class="btn btn-outline-secondary me-2">
+                    <i class="fas fa-times me-2"></i>取消
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-2"></i>保存
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const couponType = document.getElementById('coupon_type');
+    const discountLabel = document.getElementById('discountLabel');
+    const discountInput = document.getElementById('discount_value');
+
+    function updateDiscountLabel() {
+        if (couponType.value === 'percent') {
+            discountLabel.textContent = '折扣比例 (如 8.5 表示8.5折)';
+            discountInput.placeholder = '例如：8.5';
+            discountInput.step = '0.1';
+        } else {
+            discountLabel.textContent = '优惠金额 (元)';
+            discountInput.placeholder = '例如：50';
+            discountInput.step = '0.01';
+        }
+    }
+
+    couponType.addEventListener('change', updateDiscountLabel);
+    updateDiscountLabel();
+});
+</script>
+{% endblock %}
