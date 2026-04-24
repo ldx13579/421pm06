@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block title %}我的订单 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item active" aria-current="page">我的订单</li>
+        </ol>
+    </nav>
+
+    <div class="page-header">
+        <h1><i class="fas fa-receipt me-2"></i>我的订单</h1>
+    </div>
+
+    {% if orders %}
+    <div class="row">
+        {% for order in orders %}
+        <div class="col-12 mb-4">
+            <div class="card">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="fw-bold">订单号：{{ order.order_number }}</span>
+                        <span class="text-muted ms-3">{{ order.created_at }}</span>
+                    </div>
+                    <span class="badge bg-success">已确认</span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-8">
+                            <h5 class="card-title">{{ order.event_title }}</h5>
+                            <p class="text-muted mb-2">
+                                <i class="fas fa-calendar-day me-2"></i>{{ order.date }}
+                                <i class="fas fa-clock mx-2"></i>{{ order.time }}
+                            </p>
+                            <p class="text-muted mb-0">
+                                <i class="fas fa-map-marker-alt me-2"></i>{{ order.venue }}
+                            </p>
+                            <p class="text-muted mb-0 mt-2">
+                                <i class="fas fa-chair me-2"></i>座位：{{ order.seats|join(', ') }}
+                            </p>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <p class="text-muted mb-1">订单金额</p>
+                            <h3 class="text-primary mb-3">¥{{ order.total_price }}</h3>
+                            <a href="{{ url_for('order_detail', order_id=order.id) }}" class="btn btn-primary">
+                                <i class="fas fa-eye me-2"></i>查看详情
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="fas fa-receipt"></i>
+        <h4>暂无订单</h4>
+        <p class="text-muted">您还没有任何订单记录</p>
+        <a href="{{ url_for('events') }}" class="btn btn-primary mt-3">
+            <i class="fas fa-ticket-alt me-2"></i>去购票
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

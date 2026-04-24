@@ -1,0 +1,118 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}仪表盘 - 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="fas fa-tachometer-alt me-2"></i>仪表盘</h1>
+</div>
+
+<!-- 统计卡片 -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="stat-card">
+            <div class="stat-icon text-primary">
+                <i class="fas fa-theater-masks"></i>
+            </div>
+            <div class="stat-number">{{ events }}</div>
+            <div class="stat-label">演出总数</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="stat-card">
+            <div class="stat-icon text-success">
+                <i class="fas fa-calendar-alt"></i>
+            </div>
+            <div class="stat-number">{{ shows }}</div>
+            <div class="stat-label">场次总数</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="stat-card">
+            <div class="stat-icon text-warning">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stat-number">{{ users }}</div>
+            <div class="stat-label">用户总数</div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="stat-card">
+            <div class="stat-icon text-danger">
+                <i class="fas fa-receipt"></i>
+            </div>
+            <div class="stat-number">{{ orders }}</div>
+            <div class="stat-label">订单总数</div>
+        </div>
+    </div>
+</div>
+
+<!-- 销售统计 -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>销售统计</h5>
+    </div>
+    <div class="card-body">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <div class="text-center">
+                    <h3 class="text-primary mb-1">¥{{ "%.2f"|format(total_sales) }}</h3>
+                    <p class="text-muted mb-0">总销售额</p>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="text-center">
+                    <h3 class="text-success mb-1">{{ orders }}</h3>
+                    <p class="text-muted mb-0">订单数量</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 最近订单 -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-clock me-2"></i>最近订单</h5>
+        <a href="{{ url_for('admin_orders') }}" class="btn btn-sm btn-primary">
+            查看全部
+        </a>
+    </div>
+    <div class="card-body p-0">
+        {% if recent_orders %}
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>用户</th>
+                    <th>演出</th>
+                    <th>金额</th>
+                    <th>状态</th>
+                    <th>下单时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in recent_orders %}
+                <tr>
+                    <td class="fw-bold">{{ order.order_number }}</td>
+                    <td>{{ order.user.username if order.user else '未知' }}</td>
+                    <td>{{ order.show.event.title if order.show and order.show.event else '未知' }}</td>
+                    <td class="text-primary fw-bold">¥{{ order.total_price }}</td>
+                    <td>
+                        <span class="badge bg-success">已确认</span>
+                    </td>
+                    <td>{{ order.created_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-receipt"></i>
+            <h5>暂无订单</h5>
+            <p class="text-muted mb-0">还没有任何订单记录</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

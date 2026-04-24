@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+
+{% block title %}我的收藏 - 演出售票系统{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('index') }}">首页</a></li>
+            <li class="breadcrumb-item active" aria-current="page">我的收藏</li>
+        </ol>
+    </nav>
+
+    <div class="page-header">
+        <h1><i class="fas fa-heart text-danger me-2"></i>我的收藏</h1>
+    </div>
+
+    {% if favorites %}
+    <div class="row">
+        {% for favorite in favorites %}
+        {% set event = favorite.event %}
+        <div class="col-lg-4 col-md-6 mb-4">
+            <div class="card event-card h-100">
+                <div class="position-relative">
+                    {% if event.image_url %}
+                    <img src="{{ event.image_url }}" class="card-img-top" alt="{{ event.title }}">
+                    {% else %}
+                    <div class="card-img-top bg-gradient text-white d-flex align-items-center justify-content-center">
+                        <i class="fas fa-image" style="font-size: 3rem; opacity: 0.5;"></i>
+                    </div>
+                    {% endif %}
+                    <button class="btn btn-sm btn-danger position-absolute top-2 end-2 favorite-btn" 
+                            data-event-id="{{ event.id }}">
+                        <i class="fas fa-heart"></i>
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <span class="category-badge">{{ event.category }}</span>
+                        <span class="price-tag">¥{{ event.price }}</span>
+                    </div>
+                    <h5 class="card-title">{{ event.title }}</h5>
+                    <p class="card-text text-muted" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                        {{ event.description }}
+                    </p>
+                    {% if event.average_rating > 0 %}
+                    <div class="mb-2">
+                        {% for i in range(5) %}
+                        {% if i < event.average_rating|int %}
+                        <i class="fas fa-star text-warning"></i>
+                        {% elif i < event.average_rating %}
+                        <i class="fas fa-star-half-alt text-warning"></i>
+                        {% else %}
+                        <i class="far fa-star text-warning"></i>
+                        {% endif %}
+                        {% endfor %}
+                        <span class="ms-2 text-muted small">{{ event.average_rating }} ({{ event.review_count }}条评价)</span>
+                    </div>
+                    {% endif %}
+                    {% if event.duration %}
+                    <p class="text-muted small mb-2">
+                        <i class="fas fa-clock me-1"></i>{{ event.duration }}
+                    </p>
+                    {% endif %}
+                </div>
+                <div class="card-footer bg-white border-top-0 pt-0">
+                    <a href="{{ url_for('event_detail', event_id=event.id) }}" class="btn btn-primary w-100">
+                        查看详情 <i class="fas fa-angle-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="fas fa-heart text-muted"></i>
+        <h4>暂无收藏</h4>
+        <p class="text-muted mb-0">您还没有收藏任何演出</p>
+        <a href="{{ url_for('events') }}" class="btn btn-primary mt-3">
+            <i class="fas fa-theater-masks me-2"></i>去发现演出
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.favorite-btn').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const eventId = this.dataset.eventId;
+            
+            fetch(`/api/favorite/${eventId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            }).then(response => response.json())
+            .then(data => {
+                if (data.is_favorite === false) {
+                    this.closest('.col-lg-4').remove();
+                    
+                    if (!document.querySelector('.event-card')) {
+                        location.reload();
+                    }
+                }
+            });
+        });
+    });
+});
+</script>
+{% endblock %}
